@@ -6,6 +6,7 @@ import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
+import site.easy.to.build.crm.dto.CustomerSummary;
 import site.easy.to.build.crm.entity.*;
 import site.easy.to.build.crm.google.model.calendar.EventDisplay;
 import site.easy.to.build.crm.google.model.calendar.EventDisplayList;
@@ -56,7 +57,7 @@ public class HomePageController {
 
         List<Ticket> tickets;
         List<Lead> leads;
-        List<Customer> customers;
+        List<CustomerSummary> customers;
         List<Contract> contracts;
         long countTickets;
         long countLeads;
