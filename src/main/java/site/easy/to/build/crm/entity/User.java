@@ -1,5 +1,6 @@
 package site.easy.to.build.crm.entity;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import jakarta.persistence.*;
 import jakarta.validation.constraints.Email;
@@ -38,6 +39,7 @@ public class User {
     private String email;
 
 
+    @JsonIgnore
     @Column(name = "password")
     @NotBlank(message = "Password is required", groups = {RegistrationValidation.class,SetEmployeePasswordValidation.class})
     private String password;
@@ -48,6 +50,7 @@ public class User {
             groups = {Default.class, ValidationGroupInclusion.class, ManagerUpdateValidationGroupInclusion.class})
     private String status;
 
+    @JsonIgnore
     @Column(name = "token")
     private String token;
 
@@ -63,6 +66,7 @@ public class User {
     @Column(name = "is_password_set")
     private boolean isPasswordSet;
 
+    @JsonIgnore
     @OneToOne(mappedBy = "user", cascade = CascadeType.ALL)
     @JsonIgnoreProperties("user")
     @PrimaryKeyJoinColumn
@@ -77,6 +81,7 @@ public class User {
     @NotEmpty(message = "At least one role must be selected")
     private List<Role> roles;
 
+    @JsonIgnore
     @OneToOne(mappedBy = "user", cascade = CascadeType.ALL)
     @JsonIgnoreProperties("user")
     private UserProfile userProfile;

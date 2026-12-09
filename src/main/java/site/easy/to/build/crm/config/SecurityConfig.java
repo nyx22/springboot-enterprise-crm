@@ -1,30 +1,32 @@
 package site.easy.to.build.crm.config;
 
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnExpression;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.annotation.Order;
 import org.springframework.core.env.Environment;
+import org.springframework.http.HttpMethod;
+import org.springframework.security.authentication.DisabledException;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
+import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.access.AccessDeniedHandler;
+import org.springframework.security.web.authentication.ExceptionMappingAuthenticationFailureHandler;
+import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 import org.springframework.security.web.csrf.HttpSessionCsrfTokenRepository;
 import org.springframework.security.web.util.matcher.AntPathRequestMatcher;
 import site.easy.to.build.crm.config.oauth2.CustomOAuth2UserService;
 import site.easy.to.build.crm.config.oauth2.OAuthLoginSuccessHandler;
-import site.easy.to.build.crm.service.user.OAuthUserService;
-import site.easy.to.build.crm.util.StringUtils;
 
-import java.util.Optional;
+import java.util.Map;
 
 
 @Configuration
 public class SecurityConfig {
 
+    static final String ACCOUNT_SUSPENDED_URL = "/account-suspended";
 
     private final OAuthLoginSuccessHandler oAuth2LoginSuccessHandler;
 
@@ -63,6 +65,7 @@ public class SecurityConfig {
                         .requestMatchers("/register/**").permitAll()
                         .requestMatchers("/set-employee-password/**").permitAll()
                         .requestMatchers("/change-password/**").permitAll()
+                        .requestMatchers(ACCOUNT_SUSPENDED_URL).permitAll()
                         .requestMatchers("/font-awesome/**").permitAll()
                         .requestMatchers("/fonts/**").permitAll()
                         .requestMatchers("/images/**").permitAll()
@@ -79,7 +82,7 @@ public class SecurityConfig {
                         .loginPage("/login")
                         .loginProcessingUrl("/login")
                         .defaultSuccessUrl("/", true)
-                        .failureUrl("/login")
+                        .failureHandler(loginFailureHandler("/login"))
                         .permitAll()
                 ).userDetailsService(crmUserDetails)
                 .oauth2Login(oauth2 -> oauth2
@@ -142,8 +145,53 @@ public class SecurityConfig {
         return http.build();
     }
 
+
     @Bean
     public PasswordEncoder passwordEncoder() {
         return new BCryptPasswordEncoder();
+    }
+
+    /**
+     * Stateless JWT chain for {@code /api/**}. Evaluated first, so API requests never reach the
+     * session-based browser chains, and API errors are JSON 401/403 instead of HTML redirects.
+     */
+    @Bean
+    @Order(0)
+    public SecurityFilterChain apiSecurityFilterChain(HttpSecurity http, JwtService jwtService) throws Exception {
+        ApiSecurityErrorHandler apiErrorHandler = new ApiSecurityErrorHandler();
+
+        http
+                .securityMatcher("/api/**")
+                .csrf(csrf -> csrf.disable())
+                .sessionManagement(session ->
+                        session.sessionCreationPolicy(SessionCreationPolicy.STATELESS)
+                )
+                .requestCache(cache -> cache.disable())
+                .formLogin(form -> form.disable())
+                .httpBasic(basic -> basic.disable())
+                .logout(logout -> logout.disable())
+                .authorizeHttpRequests(auth -> auth
+                        .requestMatchers(HttpMethod.POST, "/api/auth/login").permitAll()
+                        .requestMatchers("/api/customers/**").hasAnyRole("MANAGER", "EMPLOYEE")
+                        .anyRequest().authenticated()
+                )
+                .addFilterBefore(
+                        new JwtAuthenticationFilter(jwtService, crmUserDetails),
+                        UsernamePasswordAuthenticationFilter.class
+                )
+                .exceptionHandling(exception -> exception
+                        .authenticationEntryPoint(apiErrorHandler)
+                        .accessDeniedHandler(apiErrorHandler)
+                );
+
+        return http.build();
+    }
+
+    /** Sends suspended employees to the existing account-suspended page; other failures back to login. */
+    static ExceptionMappingAuthenticationFailureHandler loginFailureHandler(String loginUrl) {
+        ExceptionMappingAuthenticationFailureHandler handler = new ExceptionMappingAuthenticationFailureHandler();
+        handler.setDefaultFailureUrl(loginUrl);
+        handler.setExceptionMappings(Map.of(DisabledException.class.getName(), ACCOUNT_SUSPENDED_URL));
+        return handler;
     }
 }
