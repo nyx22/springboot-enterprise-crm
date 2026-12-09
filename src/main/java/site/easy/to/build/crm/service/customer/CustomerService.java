@@ -1,6 +1,6 @@
 package site.easy.to.build.crm.service.customer;
 
-import org.checkerframework.checker.units.qual.C;
+import site.easy.to.build.crm.dto.CustomerSummary;
 import site.easy.to.build.crm.entity.Customer;
 
 import java.util.List;
@@ -19,7 +19,7 @@ public interface CustomerService {
 
     public void delete(Customer customer);
 
-    public List<Customer> getRecentCustomers(int userId, int limit);
+    public List<CustomerSummary> getRecentCustomers(int userId, int limit);
 
     long countByUserId(int userId);
 
