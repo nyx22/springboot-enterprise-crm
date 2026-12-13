@@ -38,6 +38,19 @@ The `loggedInUserId` session attribute, used by the upstream account-linking flo
 - The cache key is `userId:limit`, entries live for 10 minutes, and nulls are not cached.
 - Saving or deleting a customer clears the `recentCustomers` cache with `allEntries = true`. Clearing uses `BatchStrategies.scan(500)`, so Redis runs incremental `SCAN` rather than a blocking `KEYS` command.
 
+### Benchmark
+
+`RecentCustomersCacheBenchmarkTest` runs in CI against the MySQL 8 and Redis 7 service containers. It seeds 20 employees with 500 customers each (10,000 rows) and times 1,000 `getRecentCustomers(userId, 10)` calls per mode after 200 warm-up calls. It prints the results and does not assert timings, because shared runners vary.
+
+| Mode | Run 1 median | Run 2 median |
+|------|--------------|--------------|
+| Database, no cache | 2.14 ms | 1.70 ms |
+| Cache miss (database plus Redis write) | 2.71 ms | 2.12 ms |
+| Cache hit (Redis) | 0.32 ms | 0.15 ms |
+| Hit vs database | 85% faster (6.7x) | 91% faster (11.4x) |
+
+MySQL runs on the same host as the app in CI, so the database figure is a best case; a networked database would widen the gap. The benchmark covers this one lookup, not the whole dashboard request, which also loads tickets, leads, contracts and weather data.
+
 ## Tests
 
 | Test | Covers |
@@ -48,3 +61,4 @@ The `loggedInUserId` session attribute, used by the upstream account-linking flo
 | `ApiSecurityTest` | The full `/api/**` chain through MockMvc: login success and generic failures, validation and malformed-JSON 400s, JSON 401/403 with no redirects, DTO contents, no HTTP session, no shared `AuthenticationManager` bean |
 | `RedisConfigTest` | Typed serializer round trip, no type metadata, polymorphic payload rejected, TTL and null policy |
 | `CrmApplicationTests` | The full application context against MySQL 8 and Redis 7 (CI service containers) |
+| `RecentCustomersCacheBenchmarkTest` | Seeds 10,000 customers, checks cached and uncached results match, and prints median/p95 timings with and without Redis |

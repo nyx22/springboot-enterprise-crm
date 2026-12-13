@@ -254,6 +254,6 @@ curl -s http://localhost:8081/api/customers -H "Authorization: Bearer eyJ..."
 
 ## Tests and CI
 
-Every push and pull request runs `./mvnw verify` in [GitHub Actions](.github/workflows/ci.yml) against MySQL 8 and Redis 7 service containers. Most tests are plain unit or MockMvc slice tests and need no database; `CrmApplicationTests` boots the full application against the CI services.
+Every push and pull request runs `./mvnw verify` in [GitHub Actions](.github/workflows/ci.yml) against MySQL 8 and Redis 7 service containers. Most tests are plain unit or MockMvc slice tests and need no database; `CrmApplicationTests` boots the full application against the CI services. `RecentCustomersCacheBenchmarkTest` also uses them to time the recent-customers lookup with and without Redis; in CI a cache hit was 85-91% faster than querying MySQL (see [docs/CHANGES.md](docs/CHANGES.md#benchmark)).
 
 See [docs/CHANGES.md](docs/CHANGES.md) for the design notes behind these changes.
