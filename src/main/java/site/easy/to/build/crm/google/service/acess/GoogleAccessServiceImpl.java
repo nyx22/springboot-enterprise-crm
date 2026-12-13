@@ -1,3 +1,4 @@
+
 package site.easy.to.build.crm.google.service.acess;
 
 import com.google.api.client.auth.oauth2.TokenResponseException;
@@ -36,6 +37,7 @@ public class GoogleAccessServiceImpl implements GoogleAccessService {
 
     @Value("${app.base-url}")
     private String domain;
+
     private final UserService userService;
     private final OAuthUserService oAuthUserService;
     private final GoogleApiProperties googleApiProperties;
@@ -43,7 +45,14 @@ public class GoogleAccessServiceImpl implements GoogleAccessService {
     private final GoogleDriveApiService googleDriveApiService;
     private final AuthenticationUtils authenticationUtils;
 
-    public GoogleAccessServiceImpl(UserService userService, OAuthUserService oAuthUserService, GoogleApiProperties googleApiProperties, GoogleAuthorizationCodeFlowWrapper googleAuthorizationCodeFlowWrapper, GoogleDriveApiService googleDriveApiService, AuthenticationUtils authenticationUtils) {
+    public GoogleAccessServiceImpl(
+            UserService userService,
+            OAuthUserService oAuthUserService,
+            GoogleApiProperties googleApiProperties,
+            GoogleAuthorizationCodeFlowWrapper googleAuthorizationCodeFlowWrapper,
+            GoogleDriveApiService googleDriveApiService,
+            AuthenticationUtils authenticationUtils) {
+
         this.userService = userService;
         this.oAuthUserService = oAuthUserService;
         this.googleApiProperties = googleApiProperties;
@@ -53,8 +62,15 @@ public class GoogleAccessServiceImpl implements GoogleAccessService {
     }
 
     @Override
-    public RedirectView grantGoogleAccess(Authentication authentication, HttpSession session, boolean grantCalendarAccess, boolean grantGmailAccess, boolean grantDriveAccess, HttpServletRequest request) {
-        String state = "YOUR_STATE_VALUE";
+    public RedirectView grantGoogleAccess(
+            Authentication authentication,
+            HttpSession session,
+            boolean grantCalendarAccess,
+            boolean grantGmailAccess,
+            boolean grantDriveAccess,
+            HttpServletRequest request) {
+
+        String state = UUID.randomUUID().toString();
         String accessType = "offline";
 
         String email = ((DefaultOidcUser) authentication.getPrincipal()).getEmail();
@@ -65,119 +81,227 @@ public class GoogleAccessServiceImpl implements GoogleAccessService {
         updateAccess(newGrantedScopes, grantDriveAccess, SCOPE_DRIVE);
 
         session.setAttribute("updatedScopes", new StringSetWrapper(newGrantedScopes));
+        session.setAttribute("googleOAuthState", state);
+
         String[] scopes = googleApiProperties.getScope().split(",");
-        Set<String> SetOfRequiredScopes = new HashSet<>(Arrays.asList(scopes));
-        SetOfRequiredScopes.addAll(newGrantedScopes);
+        Set<String> requiredScopes = new HashSet<>(Arrays.asList(scopes));
+        requiredScopes.addAll(newGrantedScopes);
 
-        String mainDomain = domain;
-        while (mainDomain.endsWith("/") || mainDomain.endsWith(" ")) {
-            mainDomain = mainDomain.substring(0, mainDomain.length() - 1);
-        }
+        String redirectUri = buildRedirectUri(request);
 
-        String homeLink = request.getContextPath().isEmpty() ? "/" : request.getContextPath() + "/";
-        mainDomain = mainDomain+homeLink+REDIRECT_URI;
+        List<String> requiredScopeList = new ArrayList<>(requiredScopes);
+        GoogleAuthorizationCodeFlow authorizationCodeFlow =
+                googleAuthorizationCodeFlowWrapper.build(requiredScopeList);
 
-        List<String> requiredScopes = new ArrayList<>(SetOfRequiredScopes);
-        GoogleAuthorizationCodeFlow authorizationCodeFlow = googleAuthorizationCodeFlowWrapper.build(requiredScopes);
-        String authorizationRequestUrl = googleApiProperties.buildAuthorizationUri(mainDomain, state, accessType, email, requiredScopes, authorizationCodeFlow);
+        String authorizationRequestUrl = googleApiProperties.buildAuthorizationUri(
+                redirectUri,
+                state,
+                accessType,
+                email,
+                requiredScopeList,
+                authorizationCodeFlow
+        );
 
         return new RedirectView(authorizationRequestUrl);
     }
 
     @Override
-    public String handleGrantedAccess(HttpSession session, String error, String authCode, String state, Authentication authentication,  HttpServletRequest request) throws IOException {
+    public String handleGrantedAccess(
+            HttpSession session,
+            String error,
+            String authCode,
+            String state,
+            Authentication authentication,
+            HttpServletRequest request) throws IOException {
 
         if ("access_denied".equals(error)) {
-            // The user has canceled the consent page, so update the granted scopes
             return "redirect:/register";
         }
 
+        if (authentication == null || !authentication.isAuthenticated()) {
+            return "redirect:/login";
+        }
+
+        Object expectedState = session.getAttribute("googleOAuthState");
+        session.removeAttribute("googleOAuthState");
+
+        if (!(expectedState instanceof String expected)
+                || state == null
+                || !expected.equals(state)) {
+            throw new IllegalArgumentException("Invalid Google OAuth state");
+        }
+
+        if (authCode == null || authCode.isBlank()) {
+            throw new IllegalArgumentException("Missing Google authorization code");
+        }
+
         int userId = authenticationUtils.getLoggedInUserId(authentication);
+
+        if (userId < 0) {
+            return "redirect:/login";
+        }
+
         User user = userService.findById(userId);
-        OAuthUser oAuthUser = authenticationUtils.getOAuthUserFromAuthentication(authentication);
+        OAuthUser oAuthUser =
+                authenticationUtils.getOAuthUserFromAuthentication(authentication);
+
+        if (user == null || oAuthUser == null) {
+            return "redirect:/login";
+        }
 
         handleScopeChanges(session, oAuthUser);
-        List<String> requiredScopes = new ArrayList<>(oAuthUser.getGrantedScopes());
 
-        GoogleAuthorizationCodeFlow flow = googleAuthorizationCodeFlowWrapper.build(requiredScopes);
+        List<String> requiredScopes =
+                new ArrayList<>(oAuthUser.getGrantedScopes());
 
-        String mainDomain = domain;
-        while (mainDomain.endsWith("/") || mainDomain.endsWith(" ")) {
-            mainDomain = mainDomain.substring(0, mainDomain.length() - 1);
+        GoogleAuthorizationCodeFlow flow =
+                googleAuthorizationCodeFlowWrapper.build(requiredScopes);
+
+        String redirectUri = buildRedirectUri(request);
+
+        GoogleTokenResponse tokenResponse = flow.newTokenRequest(authCode)
+                .setRedirectUri(redirectUri)
+                .execute();
+
+        oAuthUser.setAccessToken(tokenResponse.getAccessToken());
+
+        // Google may omit the refresh token when an existing grant is reused.
+        // Preserve the previously stored refresh token in that case.
+        String newRefreshToken = tokenResponse.getRefreshToken();
+        if (newRefreshToken != null && !newRefreshToken.isBlank()) {
+            oAuthUser.setRefreshToken(newRefreshToken);
         }
 
-        String homeLink = request.getContextPath().isEmpty() ? "/" : request.getContextPath() + "/";
-        mainDomain = mainDomain+homeLink+REDIRECT_URI;
-
-        // Exchange the authorization code for an access token and a refresh token.
-        GoogleTokenResponse tokenResponse = flow.newTokenRequest(authCode).setRedirectUri(mainDomain).execute();
-
-        // Obtain the OAuthUser object that represents the authenticated user. This assumes you have a method to retrieve the OAuthUser.
-
-        // Update the OAuthUser object with the new access token, refresh token, and access token expiration.
-        oAuthUser.setAccessToken(tokenResponse.getAccessToken());
-        oAuthUser.setRefreshToken(tokenResponse.getRefreshToken());
-        oAuthUser.setAccessTokenExpiration(Instant.ofEpochMilli(tokenResponse.getExpiresInSeconds() * 1000L));
-
-        oAuthUserService.refreshAccessTokenIfNeeded(oAuthUser);
+        Long expiresInSeconds = tokenResponse.getExpiresInSeconds();
+        if (expiresInSeconds != null) {
+            oAuthUser.setAccessTokenExpiration(
+                    Instant.now().plusSeconds(expiresInSeconds)
+            );
+        }
 
         Set<String> actualGrantedScopes = extractActualGrantedScopes(tokenResponse);
-        oAuthUser.setGrantedScopes(actualGrantedScopes);
-        oAuthUserService.save(oAuthUser, user);
-        if (actualGrantedScopes.contains(SCOPE_DRIVE)) {
-            try {
-                googleDriveApiService.findOrCreateTemplateFolder(oAuthUser, "Templates");
-            } catch (IOException | GeneralSecurityException e) {
-//                throw new RuntimeException(e);
-            }
+        if (!actualGrantedScopes.isEmpty()) {
+            oAuthUser.setGrantedScopes(actualGrantedScopes);
         }
 
+        oAuthUserService.save(oAuthUser, user);
+
+        if (actualGrantedScopes.contains(SCOPE_DRIVE)) {
+            try {
+                googleDriveApiService.findOrCreateTemplateFolder(
+                        oAuthUser, "Templates");
+            } catch (IOException | GeneralSecurityException ignored) {
+                // Drive folder creation should not prevent the settings page from loading.
+            }
+        }
 
         return "redirect:/employee/settings/google-services";
     }
 
-    public void verifyAccessAndHandleRevokedToken(OAuthUser oAuthUser, User user, List<String> scopesToCheck) throws IOException {
+    public void verifyAccessAndHandleRevokedToken(
+            OAuthUser oAuthUser,
+            User user,
+            List<String> scopesToCheck) throws IOException {
+
+        if (oAuthUser == null || user == null) {
+            return;
+        }
+
+        String refreshToken = oAuthUser.getRefreshToken();
+
+        // A refresh token is not guaranteed to be returned on every Google consent.
+        // Do not construct GoogleRefreshTokenRequest with a null or blank value.
+        if (refreshToken == null || refreshToken.isBlank()) {
+            return;
+        }
+
         try {
-            // Request a new access token using the refresh token
             HttpTransport httpTransport = new NetHttpTransport();
-            GsonFactory jsonFactory = new GsonFactory();
+            GsonFactory jsonFactory = GsonFactory.getDefaultInstance();
 
-            GoogleRefreshTokenRequest refreshTokenRequest = new GoogleRefreshTokenRequest(
-                    httpTransport,
-                    jsonFactory,
-                    oAuthUser.getRefreshToken(),
-                    googleApiProperties.getClientId(),
-                    googleApiProperties.getClientSecret()
-            );
+            GoogleRefreshTokenRequest refreshTokenRequest =
+                    new GoogleRefreshTokenRequest(
+                            httpTransport,
+                            jsonFactory,
+                            refreshToken,
+                            googleApiProperties.getClientId(),
+                            googleApiProperties.getClientSecret()
+                    );
+
             GoogleTokenResponse tokenResponse = refreshTokenRequest.execute();
-            String newAccessToken = tokenResponse.getAccessToken();
 
-            HttpRequestFactory requestFactory = httpTransport.createRequestFactory(request -> request.setParser(new JsonObjectParser(jsonFactory)));
-            GenericUrl url = new GenericUrl("https://www.googleapis.com/oauth2/v3/tokeninfo");
-            url.set("access_token", newAccessToken);
+            if (tokenResponse.getAccessToken() != null) {
+                oAuthUser.setAccessToken(tokenResponse.getAccessToken());
 
-            HttpRequest request = requestFactory.buildGetRequest(url);
-            HttpResponse response = request.execute();
+                Long expiresInSeconds = tokenResponse.getExpiresInSeconds();
+                if (expiresInSeconds != null) {
+                    oAuthUser.setAccessTokenExpiration(
+                            Instant.now().plusSeconds(expiresInSeconds)
+                    );
+                }
 
-        } catch (TokenResponseException e) {
-            if (e.getDetails() != null && "invalid_grant".equals(e.getDetails().getError())) {
-                // Handle the specific case when the token has been expired or revoked
-                String[] scopes = googleApiProperties.getScope().split(",");
-                Set<String> setOfRequiredScopes = new HashSet<>(Arrays.asList(scopes));
-                oAuthUser.setGrantedScopes(setOfRequiredScopes);
                 oAuthUserService.save(oAuthUser, user);
             }
-//            else {
-//                // Log and handle other exceptions as needed
-//            }
-            return;
-        } catch (IOException e) {
-            // Log and handle other IOExceptions as needed
-            return;
+
+            HttpRequestFactory requestFactory =
+                    httpTransport.createRequestFactory(
+                            request -> request.setParser(
+                                    new JsonObjectParser(jsonFactory))
+                    );
+
+            GenericUrl url = new GenericUrl(
+                    "https://www.googleapis.com/oauth2/v3/tokeninfo"
+            );
+            url.set("access_token", tokenResponse.getAccessToken());
+
+            HttpRequest request = requestFactory.buildGetRequest(url);
+            request.execute().disconnect();
+
+        } catch (TokenResponseException e) {
+            if (e.getDetails() != null
+                    && "invalid_grant".equals(e.getDetails().getError())) {
+
+                // The refresh token is expired or revoked. Remove the optional
+                // service grants so the user can grant access again.
+                Set<String> grantedScopes =
+                        oAuthUser.getGrantedScopes() == null
+                                ? new HashSet<>()
+                                : new HashSet<>(oAuthUser.getGrantedScopes());
+
+                if (scopesToCheck != null) {
+                    grantedScopes.removeAll(scopesToCheck);
+                }
+
+                oAuthUser.setGrantedScopes(grantedScopes);
+                oAuthUser.setRefreshToken(null);
+                oAuthUserService.save(oAuthUser, user);
+                return;
+            }
+
+            throw e;
         }
     }
 
-    private void updateAccess(Set<String> grantedScopes, boolean grantAccess, String scope) {
+    private String buildRedirectUri(HttpServletRequest request) {
+        String baseUrl = domain == null ? "" : domain.trim();
+
+        while (baseUrl.endsWith("/")) {
+            baseUrl = baseUrl.substring(0, baseUrl.length() - 1);
+        }
+
+        String contextPath = request.getContextPath();
+        String homePath = (contextPath == null || contextPath.isEmpty())
+                ? "/"
+                : contextPath + "/";
+
+        return baseUrl + homePath + REDIRECT_URI;
+    }
+
+    private void updateAccess(
+            Set<String> grantedScopes,
+            boolean grantAccess,
+            String scope) {
+
         if (grantAccess) {
             grantedScopes.add(scope);
         } else {
@@ -186,44 +310,65 @@ public class GoogleAccessServiceImpl implements GoogleAccessService {
     }
 
     private void handleScopeChanges(HttpSession session, OAuthUser oAuthUser) {
-        StringSetWrapper stringSetWrapper = SessionUtils.getSessionAttribute(session, "updatedScopes", StringSetWrapper.class);
+        StringSetWrapper wrapper = SessionUtils.getSessionAttribute(
+                session, "updatedScopes", StringSetWrapper.class);
+
         Set<String> scopesToRemove = new HashSet<>();
         Set<String> scopesToAdd = new HashSet<>();
         boolean scopeChanges = false;
-        String[] scopes = googleApiProperties.getScope().split(",");
-        Set<String> grantedScopes = new HashSet<>(Arrays.asList(scopes));
 
-        if (stringSetWrapper != null) {
-            Set<String> updatedScopes = stringSetWrapper.getStringSet();
-            for (String scope : updatedScopes) {
-                if (!oAuthUser.getGrantedScopes().contains(scope)) {
+        Set<String> baseScopes = new HashSet<>(
+                Arrays.asList(googleApiProperties.getScope().split(","))
+        );
+
+        Set<String> currentScopes = oAuthUser.getGrantedScopes() == null
+                ? new HashSet<>()
+                : new HashSet<>(oAuthUser.getGrantedScopes());
+
+        if (wrapper != null && wrapper.getStringSet() != null) {
+            for (String scope : wrapper.getStringSet()) {
+                if (!currentScopes.contains(scope)) {
                     scopesToAdd.add(scope);
                     scopeChanges = true;
                 }
             }
         }
-        for (String scope : oAuthUser.getGrantedScopes()) {
-            if (grantedScopes.contains(scope)) {
-                continue;
-            }
-            if (stringSetWrapper == null || !stringSetWrapper.getStringSet().contains(scope)) {
+
+        for (String scope : currentScopes) {
+            if (!baseScopes.contains(scope)
+                    && (wrapper == null
+                    || wrapper.getStringSet() == null
+                    || !wrapper.getStringSet().contains(scope))) {
+
                 scopesToRemove.add(scope);
                 scopeChanges = true;
             }
         }
 
-        oAuthUser.getGrantedScopes().addAll(scopesToAdd);
-        oAuthUser.getGrantedScopes().removeAll(scopesToRemove);
+        currentScopes.addAll(scopesToAdd);
+        currentScopes.removeAll(scopesToRemove);
+        oAuthUser.setGrantedScopes(currentScopes);
 
         if (scopeChanges) {
             oAuthUserService.revokeAccess(oAuthUser);
         }
     }
 
-    private Set<String> extractActualGrantedScopes(GoogleTokenResponse tokenResponse) {
-        String grantedScopesStr = tokenResponse.get("scope").toString();
-        Set<String> actualGrantedScopes = new HashSet<>(Arrays.asList(grantedScopesStr.split(" ")));
+    private Set<String> extractActualGrantedScopes(
+            GoogleTokenResponse tokenResponse) {
+
+        Object scopeValue = tokenResponse.get("scope");
+
+        if (scopeValue == null || scopeValue.toString().isBlank()) {
+            return Collections.emptySet();
+        }
+
+        Set<String> actualGrantedScopes = new HashSet<>(
+                Arrays.asList(scopeValue.toString().split("\\s+"))
+        );
+
         Set<String> userGrantedScopes = new HashSet<>();
+
         for (String scope : actualGrantedScopes) {
             if (scope.contains("userinfo.")) {
                 if (scope.contains("email")) {
@@ -236,6 +381,7 @@ public class GoogleAccessServiceImpl implements GoogleAccessService {
                 userGrantedScopes.add(scope);
             }
         }
+
         return userGrantedScopes;
     }
 }

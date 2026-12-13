@@ -1,11 +1,19 @@
+
 package site.easy.to.build.crm.google.model.calendar;
 
 public class EventDateTime {
-//    private String date;
-    private String dateTime;
 
+    private String date;
+    private String dateTime;
     private String timeZone;
-    // Getters and setters
+
+    public String getDate() {
+        return date;
+    }
+
+    public void setDate(String date) {
+        this.date = date;
+    }
 
     public String getDateTime() {
         return dateTime;

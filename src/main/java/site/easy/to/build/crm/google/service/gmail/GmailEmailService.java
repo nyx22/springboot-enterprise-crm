@@ -11,9 +11,12 @@ import site.easy.to.build.crm.google.model.gmail.*;
 import java.io.IOException;
 import java.security.GeneralSecurityException;
 import java.util.ArrayList;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 @Service
 public class GmailEmailService {
+    private static final Logger logger = LoggerFactory.getLogger(GmailEmailService.class);
     private final GoogleGmailApiService googleGmailApiService;
 
     @Autowired
@@ -50,6 +53,7 @@ public class GmailEmailService {
         try {
             emailsPerPage = googleGmailApiService.listAndReadEmails(oAuthUser, maxResult, pageToken, label);
         } catch (IOException | GeneralSecurityException e) {
+            logger.error("Failed to fetch Gmail emails. Label: {}", label, e);
             emailsPerPage = new EmailPage();
             emailsPerPage.setEmails(new ArrayList<>());
         }

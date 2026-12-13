@@ -1,3 +1,4 @@
+
 package site.easy.to.build.crm.config.oauth2;
 
 import jakarta.servlet.ServletException;
@@ -39,19 +40,24 @@ import java.util.stream.Collectors;
 @Component
 public class OAuthLoginSuccessHandler extends SimpleUrlAuthenticationSuccessHandler {
 
-    public final OAuthUserService oAuthUserService;
-
-    public final UserService userService;
-    public final UserProfileService userProfileService;
+    private final OAuthUserService oAuthUserService;
+    private final UserService userService;
+    private final UserProfileService userProfileService;
     private final OAuth2AuthorizedClientService authorizedClientService;
-
-    public final AuthenticationUtils authenticationUtils;
-    public final RoleService roleService;
+    private final AuthenticationUtils authenticationUtils;
+    private final RoleService roleService;
     private final Environment environment;
 
     @Autowired
-    public OAuthLoginSuccessHandler(OAuthUserService oAuthUserService, UserService userService, UserProfileService userProfileService,
-                                    OAuth2AuthorizedClientService authorizedClientService, AuthenticationUtils authenticationUtils, RoleService roleService, Environment environment) {
+    public OAuthLoginSuccessHandler(
+            OAuthUserService oAuthUserService,
+            UserService userService,
+            UserProfileService userProfileService,
+            OAuth2AuthorizedClientService authorizedClientService,
+            AuthenticationUtils authenticationUtils,
+            RoleService roleService,
+            Environment environment) {
+
         this.oAuthUserService = oAuthUserService;
         this.userService = userService;
         this.userProfileService = userProfileService;
@@ -61,125 +67,208 @@ public class OAuthLoginSuccessHandler extends SimpleUrlAuthenticationSuccessHand
         this.environment = environment;
     }
 
-
     @Override
-    public void onAuthenticationSuccess(HttpServletRequest request, HttpServletResponse response, Authentication authentication) throws IOException, ServletException {
-        // Get the registration ID of the OAuth2 provider
-        String googleClientId = environment.getProperty("spring.security.oauth2.client.registration.google.client-id");
-        String googleClientSecret = environment.getProperty("spring.security.oauth2.client.registration.google.client-secret");
-        boolean x = true;
-        if (StringUtils.isEmpty(googleClientId) || StringUtils.isEmpty(googleClientSecret)) {
+    public void onAuthenticationSuccess(
+            HttpServletRequest request,
+            HttpServletResponse response,
+            Authentication authentication) throws IOException, ServletException {
+
+        String googleClientId = environment.getProperty(
+                "spring.security.oauth2.client.registration.google.client-id");
+        String googleClientSecret = environment.getProperty(
+                "spring.security.oauth2.client.registration.google.client-secret");
+
+        if (StringUtils.isEmpty(googleClientId)
+                || StringUtils.isEmpty(googleClientSecret)) {
             response.sendRedirect("/error-page");
             return;
         }
-        OAuth2AuthenticationToken oauthToken = (OAuth2AuthenticationToken) authentication;
+
+        OAuth2AuthenticationToken oauthToken =
+                (OAuth2AuthenticationToken) authentication;
+
         String registrationId = oauthToken.getAuthorizedClientRegistrationId();
 
         if (registrationId == null) {
-            // Handle the case when the registrationId is not found
-            throw new ServletException("Failed to find the registrationId from the authorities");
+            throw new ServletException(
+                    "Failed to find the registrationId from the authorities");
         }
-        // Obtain the OAuth2AuthorizedClient
-        OAuth2AuthorizedClient authorizedClient = authorizedClientService.loadAuthorizedClient(registrationId, authentication.getName());
 
+        OAuth2AuthorizedClient authorizedClient =
+                authorizedClientService.loadAuthorizedClient(
+                        registrationId, authentication.getName());
 
-        // Get the access and the refresh token from the OAuth2AuthorizedClient
+        if (authorizedClient == null || authorizedClient.getAccessToken() == null) {
+            throw new ServletException(
+                    "Failed to retrieve the authorized Google client");
+        }
 
-        OAuth2AccessToken oAuth2AccessToken = authorizedClient.getAccessToken();
-        OAuth2RefreshToken oAuth2RefreshToken = authorizedClient.getRefreshToken();
+        OAuth2AccessToken accessToken = authorizedClient.getAccessToken();
+        OAuth2RefreshToken refreshToken = authorizedClient.getRefreshToken();
+
+        DefaultOidcUser googleUser =
+                (DefaultOidcUser) authentication.getPrincipal();
+
+        String email = googleUser.getEmail();
+        String image = googleUser.getPicture();
+        String firstName = googleUser.getGivenName();
+        String lastName = googleUser.getFamilyName();
+        String username = email.split("@")[0];
 
         HttpSession session = request.getSession();
-        boolean previouslyUsedRegularAccount = session.getAttribute("loggedInUserId") != null;
-        int userId = (previouslyUsedRegularAccount) ? (int) session.getAttribute("loggedInUserId") : -1;
-        User loggedUser = null;
-        if (userId != -1) {
-            loggedUser = userService.findById(userId);
-        }
-        OAuthUser oAuthUser = authenticationUtils.getOAuthUserFromAuthentication(authentication);
-        if (loggedUser != null && loggedUser.getOauthUser() == null && oAuthUser == null) {
-            oAuthUser = new OAuthUser();
-            oAuthUser.getGrantedScopes().add("openid");
-            oAuthUser.getGrantedScopes().add("email");
-            oAuthUser.getGrantedScopes().add("profile");
-            String email = ((DefaultOidcUser) authentication.getPrincipal()).getEmail();
-            oAuthUser.setEmail(email);
-            oAuthUserService.updateOAuthUserTokens(oAuthUser, oAuth2AccessToken, oAuth2RefreshToken);
-            oAuthUserService.save(oAuthUser);
-            response.sendRedirect("/connect-accounts");
-        } else {
 
-            String email = ((DefaultOidcUser) authentication.getPrincipal()).getEmail();
-            String img = ((DefaultOidcUser) authentication.getPrincipal()).getPicture();
-            String firstName = ((DefaultOidcUser) authentication.getPrincipal()).getGivenName();
-            String lastName = ((DefaultOidcUser) authentication.getPrincipal()).getFamilyName();
-            String username = email.split("@")[0];
+        // Preserve the existing regular-account linking flow.
+        boolean previouslyUsedRegularAccount =
+                session.getAttribute("loggedInUserId") != null;
 
+        if (previouslyUsedRegularAccount) {
+            int existingUserId =
+                    (int) session.getAttribute("loggedInUserId");
 
-            int currUserId = authenticationUtils.getLoggedInUserId(authentication);
-            User user = userService.findById(currUserId);
-            OAuthUser loggedOAuthUser;
+            User regularUser = userService.findById(existingUserId);
 
-            if (user == null) {
-                user = new User();
-                UserProfile userProfile = new UserProfile();
-                userProfile.setFirstName(firstName);
-                userProfile.setLastName(lastName);
-                userProfile.setOathUserImageLink(img);
-                user.setEmail(email);
-                user.setUsername(username);
-                user.setPasswordSet(true);
+            if (regularUser != null && regularUser.getOauthUser() == null) {
+                OAuthUser existingOAuthUser =
+                        oAuthUserService.findBtEmail(email);
 
-                long countUsers = userService.countAllUsers();
-                Role role;
-                if (countUsers == 0) {
-                    role = roleService.findByName("ROLE_MANAGER");
-                    user.setStatus("active");
-                    userProfile.setStatus("active");
-                } else {
-                    role = roleService.findByName("ROLE_EMPLOYEE");
-                    user.setStatus("inactive");
-                    userProfile.setStatus("inactive");
+                if (existingOAuthUser == null) {
+                    existingOAuthUser = new OAuthUser();
                 }
 
-                user.setRoles(List.of(role));
-                user.setCreatedAt(LocalDateTime.now());
-                User createdUser = userService.save(user);
-                userProfile.setUser(createdUser);
-                userProfileService.save(userProfile);
+                existingOAuthUser.setEmail(email);
+                existingOAuthUser.getGrantedScopes()
+                        .addAll(List.of("openid", "email", "profile"));
 
-                loggedOAuthUser = new OAuthUser();
-                loggedOAuthUser.setEmail(email);
-                loggedOAuthUser.getGrantedScopes().addAll(List.of("openid", "email", "profile"));
-                oAuthUserService.updateOAuthUserTokens(loggedOAuthUser, oAuth2AccessToken, oAuth2RefreshToken);
+                oAuthUserService.updateOAuthUserTokens(
+                        existingOAuthUser, accessToken, refreshToken);
+
+                oAuthUserService.save(existingOAuthUser);
+                response.sendRedirect("/connect-accounts");
+                return;
+            }
+        }
+
+        /*
+         * Resolve the CRM user in this order:
+         * 1. User already linked to this Google OAuth account.
+         * 2. Existing CRM account with the same email.
+         * 3. Create a new CRM account.
+         */
+        OAuthUser existingOAuthUser =
+                oAuthUserService.findBtEmail(email);
+
+        User user = null;
+
+        if (existingOAuthUser != null) {
+            user = existingOAuthUser.getUser();
+        }
+
+        if (user == null) {
+            int currentUserId =
+                    authenticationUtils.getLoggedInUserId(authentication);
+
+            if (currentUserId != -1) {
+                user = userService.findById(currentUserId);
+            }
+        }
+
+        boolean isNewUser = false;
+
+        if (user == null) {
+            user = userService.findByEmail(email);
+        }
+
+        if (user == null) {
+            isNewUser = true;
+
+            user = new User();
+            UserProfile userProfile = new UserProfile();
+
+            userProfile.setFirstName(firstName);
+            userProfile.setLastName(lastName);
+            userProfile.setOathUserImageLink(image);
+
+            user.setEmail(email);
+            user.setUsername(username);
+            user.setPasswordSet(true);
+
+            long countUsers = userService.countAllUsers();
+
+            Role role;
+
+            if (countUsers == 0) {
+                role = roleService.findByName("ROLE_MANAGER");
+                user.setStatus("active");
+                userProfile.setStatus("active");
             } else {
-                loggedOAuthUser = user.getOauthUser();
+                role = roleService.findByName("ROLE_EMPLOYEE");
+                user.setStatus("inactive");
+                userProfile.setStatus("inactive");
             }
 
-            oAuthUserService.save(loggedOAuthUser, user);
-            List<GrantedAuthority> authorities = user.getRoles().stream()
-                    .map(role -> new SimpleGrantedAuthority(role.getName()))
-                    .collect(Collectors.toList());
+            user.setRoles(List.of(role));
+            user.setCreatedAt(LocalDateTime.now());
 
-            List<GrantedAuthority> updatedAuthorities = new ArrayList<>(authentication.getAuthorities());
-            updatedAuthorities.addAll(authorities);
+            User createdUser = userService.save(user);
 
-            OAuth2User oauthUser = (OAuth2User) authentication.getPrincipal();
+            userProfile.setUser(createdUser);
+            userProfileService.save(userProfile);
 
-            Authentication updatedAuthentication = new OAuth2AuthenticationToken(
-                    oauthUser,
-                    updatedAuthorities,
-                    registrationId
-            );
+            user = createdUser;
+        }
 
+        /*
+         * Reuse the existing OAuth record where possible.
+         * Never create a second OAuth record for the same email.
+         */
+        OAuthUser loggedOAuthUser = user.getOauthUser();
 
-            SecurityContextHolder.getContext().setAuthentication(updatedAuthentication);
-            if (user.getStatus().equals("inactive")) {
-                response.sendRedirect("/account-inactive");
-            } else if (user.getStatus().equals("suspended")) {
-                response.sendRedirect("/account-suspended");
-            } else {
-                response.sendRedirect("/employee/settings/google-services");
-            }
+        if (loggedOAuthUser == null) {
+            loggedOAuthUser = existingOAuthUser;
+        }
+
+        if (loggedOAuthUser == null) {
+            loggedOAuthUser = new OAuthUser();
+        }
+
+        loggedOAuthUser.setEmail(email);
+        loggedOAuthUser.getGrantedScopes()
+                .addAll(List.of("openid", "email", "profile"));
+
+        oAuthUserService.updateOAuthUserTokens(
+                loggedOAuthUser, accessToken, refreshToken);
+
+        oAuthUserService.save(loggedOAuthUser, user);
+
+        // Add the CRM user's authorities to the Google authentication.
+        List<GrantedAuthority> authorities =
+                user.getRoles().stream()
+                        .map(role -> new SimpleGrantedAuthority(role.getName()))
+                        .collect(Collectors.toList());
+
+        List<GrantedAuthority> updatedAuthorities =
+                new ArrayList<>(authentication.getAuthorities());
+
+        updatedAuthorities.addAll(authorities);
+
+        OAuth2User principal =
+                (OAuth2User) authentication.getPrincipal();
+
+        Authentication updatedAuthentication =
+                new OAuth2AuthenticationToken(
+                        principal,
+                        updatedAuthorities,
+                        registrationId);
+
+        SecurityContextHolder.getContext()
+                .setAuthentication(updatedAuthentication);
+
+        if ("inactive".equals(user.getStatus())) {
+            response.sendRedirect("/account-inactive");
+        } else if ("suspended".equals(user.getStatus())) {
+            response.sendRedirect("/account-suspended");
+        } else {
+            response.sendRedirect("/employee/settings/google-services");
         }
     }
 }
