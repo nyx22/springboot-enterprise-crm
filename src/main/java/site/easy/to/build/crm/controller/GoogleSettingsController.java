@@ -1,10 +1,10 @@
+
 package site.easy.to.build.crm.controller;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
+import org.springframework.security.oauth2.core.user.OAuth2User;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -15,39 +15,62 @@ import org.springframework.web.servlet.view.RedirectView;
 import site.easy.to.build.crm.entity.OAuthUser;
 import site.easy.to.build.crm.entity.User;
 import site.easy.to.build.crm.google.service.acess.GoogleAccessService;
-import site.easy.to.build.crm.service.user.OAuthUserService;
 import site.easy.to.build.crm.service.user.UserService;
 import site.easy.to.build.crm.util.AuthenticationUtils;
 
 import java.io.IOException;
-import java.util.*;
+import java.util.Arrays;
+import java.util.List;
 
 @Controller
 @RequestMapping("/employee/settings")
 public class GoogleSettingsController {
 
-    final GoogleAccessService googleAccessService;
-    final UserService userService;
-    final OAuthUserService oAuthUserService;
-    final AuthenticationUtils authenticationUtils;
+    private final GoogleAccessService googleAccessService;
+    private final UserService userService;
+    private final AuthenticationUtils authenticationUtils;
 
-    public GoogleSettingsController(GoogleAccessService googleAccessService, UserService userService, OAuthUserService oAuthUserService, AuthenticationUtils authenticationUtils) {
+    public GoogleSettingsController(
+            GoogleAccessService googleAccessService,
+            UserService userService,
+            AuthenticationUtils authenticationUtils) {
         this.googleAccessService = googleAccessService;
         this.userService = userService;
-        this.oAuthUserService = oAuthUserService;
         this.authenticationUtils = authenticationUtils;
     }
 
     @GetMapping("/google-services")
-    public String accessSettings(Model model, Authentication authentication) throws IOException {
-        if (authentication instanceof UsernamePasswordAuthenticationToken) {
+    public String accessSettings(Model model, Authentication authentication)
+            throws IOException {
+
+        if (authentication == null
+                || !authentication.isAuthenticated()
+                || !(authentication.getPrincipal() instanceof OAuth2User)) {
+            model.addAttribute("oAuthUser", null);
+            return "google-settings";
+        }
+
+        OAuthUser oAuthUser =
+                authenticationUtils.getOAuthUserFromAuthentication(authentication);
+
+        if (oAuthUser == null) {
             model.addAttribute("oAuthUser", null);
             return "google-settings";
         }
 
         int userId = authenticationUtils.getLoggedInUserId(authentication);
+
+        if (userId <= 0) {
+            model.addAttribute("oAuthUser", null);
+            return "google-settings";
+        }
+
         User user = userService.findById(userId);
-        OAuthUser oAuthUser = authenticationUtils.getOAuthUserFromAuthentication(authentication);
+
+        if (user == null) {
+            model.addAttribute("oAuthUser", null);
+            return "google-settings";
+        }
 
         List<String> scopesToCheck = Arrays.asList(
                 GoogleAccessService.SCOPE_CALENDAR,
@@ -55,29 +78,58 @@ public class GoogleSettingsController {
                 GoogleAccessService.SCOPE_DRIVE
         );
 
-        googleAccessService.verifyAccessAndHandleRevokedToken(oAuthUser, user, scopesToCheck);
-        oAuthUserService.save(oAuthUser, user);
+        googleAccessService.verifyAccessAndHandleRevokedToken(
+                oAuthUser, user, scopesToCheck);
+
         model.addAttribute("oAuthUser", oAuthUser);
         return "google-settings";
     }
 
     @PostMapping("/grant-access")
-    public RedirectView grantGoogleAccess(Authentication authentication, @Autowired HttpSession session,
-                                          Model model,
-                                          @RequestParam(required = false) boolean grantCalendarAccess,
-                                          @RequestParam(required = false) boolean grantGmailAccess,
-                                          @RequestParam(required = false) boolean grantDriveAccess,
-                                          HttpServletRequest request) {
-        if ((authentication instanceof UsernamePasswordAuthenticationToken)) {
+    public RedirectView grantGoogleAccess(
+            Authentication authentication,
+            HttpSession session,
+            @RequestParam(required = false) boolean grantCalendarAccess,
+            @RequestParam(required = false) boolean grantGmailAccess,
+            @RequestParam(required = false) boolean grantDriveAccess,
+            HttpServletRequest request) {
+
+        if (authentication == null
+                || !authentication.isAuthenticated()
+                || !(authentication.getPrincipal() instanceof OAuth2User)) {
             return new RedirectView("/google-error");
         }
-        return googleAccessService.grantGoogleAccess(authentication, session, grantCalendarAccess, grantGmailAccess, grantDriveAccess, request);
+
+        return googleAccessService.grantGoogleAccess(
+                authentication,
+                session,
+                grantCalendarAccess,
+                grantGmailAccess,
+                grantDriveAccess,
+                request
+        );
     }
 
     @GetMapping("/handle-granted-access")
-    public String handleGrantedAccess(@Autowired HttpSession session, @RequestParam(value = "error", required = false) String error,
-                                      @RequestParam(value = "code", required = false) String authCode, @RequestParam String state,
-                                      HttpServletRequest request, Authentication authentication) throws IOException {
-        return googleAccessService.handleGrantedAccess(session, error, authCode, state, authentication, request);
+    public String handleGrantedAccess(
+            HttpSession session,
+            @RequestParam(value = "error", required = false) String error,
+            @RequestParam(value = "code", required = false) String authCode,
+            @RequestParam(value = "state", required = false) String state,
+            HttpServletRequest request,
+            Authentication authentication) throws IOException {
+
+        if (authentication == null || !authentication.isAuthenticated()) {
+            return "redirect:/login";
+        }
+
+        return googleAccessService.handleGrantedAccess(
+                session,
+                error,
+                authCode,
+                state,
+                authentication,
+                request
+        );
     }
 }

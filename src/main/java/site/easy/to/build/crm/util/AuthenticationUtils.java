@@ -1,9 +1,9 @@
+
 package site.easy.to.build.crm.util;
 
-
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
+import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.security.oauth2.core.user.OAuth2User;
@@ -15,9 +15,12 @@ import site.easy.to.build.crm.service.customer.CustomerLoginInfoService;
 import site.easy.to.build.crm.service.user.OAuthUserService;
 import site.easy.to.build.crm.service.user.UserService;
 
+import java.util.List;
 
 @Component
 public class AuthenticationUtils {
+
+    private static final String CUSTOMER_ROLE = "ROLE_CUSTOMER";
 
     private final UserService userService;
     private final OAuthUserService oAuthUserService;
@@ -26,8 +29,13 @@ public class AuthenticationUtils {
     private final UserDetailsService customerUserDetails;
 
     @Autowired
-    public AuthenticationUtils(UserService userService, OAuthUserService oAuthUserService, CustomerLoginInfoService customerLoginInfoService,
-                               UserDetailsService crmUserDetails, UserDetailsService customerUserDetails) {
+    public AuthenticationUtils(
+            UserService userService,
+            OAuthUserService oAuthUserService,
+            CustomerLoginInfoService customerLoginInfoService,
+            UserDetailsService crmUserDetails,
+            UserDetailsService customerUserDetails) {
+
         this.userService = userService;
         this.oAuthUserService = oAuthUserService;
         this.customerLoginInfoService = customerLoginInfoService;
@@ -36,73 +44,101 @@ public class AuthenticationUtils {
     }
 
     public OAuthUser getOAuthUserFromAuthentication(Authentication authentication) {
-        if(oAuthUserService == null){
+        if (authentication == null
+                || authentication.getPrincipal() == null
+                || !(authentication.getPrincipal() instanceof OAuth2User oauth2User)
+                || oAuthUserService == null) {
             return null;
         }
-        String email = ((OAuth2User)authentication.getPrincipal()).getAttribute("email");
+
+        String email = oauth2User.getAttribute("email");
+
+        if (email == null || email.isBlank()) {
+            return null;
+        }
+
         return oAuthUserService.findBtEmail(email);
     }
 
     public int getLoggedInUserId(Authentication authentication) {
-        User user;
-        CustomerLoginInfo customerLoginInfo;
-        if (authentication instanceof UsernamePasswordAuthenticationToken) {
-            UserDetailsService authenticatedUserDetailsService = getAuthenticatedUserDetailsService(authentication);
-            String userName = authentication.getName();
-            if (authenticatedUserDetailsService == crmUserDetails) {
-                user = userService.findByUsername(userName).get(0);
-                if (user == null) {
-                    return -1;
-                }
-                return user.getId();
-            } else if (authenticatedUserDetailsService == customerUserDetails) {
-                customerLoginInfo = customerLoginInfoService.findByEmail(userName);
-                if (customerLoginInfo == null) {
-                    return -1;
-                }
-                return customerLoginInfo.getId();
-            }
-        } else {
+        if (authentication == null || !authentication.isAuthenticated()) {
+            return -1;
+        }
+
+        if (hasRole(authentication, CUSTOMER_ROLE)) {
+            CustomerLoginInfo customer = customerLoginInfoService.findByEmail(
+                    authentication.getName());
+
+            return customer == null ? -1 : customer.getId();
+        }
+
+        if (authentication.getPrincipal() instanceof OAuth2User) {
             OAuthUser oAuthUser = getOAuthUserFromAuthentication(authentication);
-            if (oAuthUser == null) {
+
+            if (oAuthUser == null || oAuthUser.getUser() == null) {
                 return -1;
             }
-            user = oAuthUser.getUser();
-            return user.getId();
+
+            return oAuthUser.getUser().getId();
         }
-        return -1;
+
+        List<User> users = userService.findByUsername(authentication.getName());
+
+        if (users == null || users.size() != 1 || users.get(0) == null) {
+            return -1;
+        }
+
+        return users.get(0).getId();
     }
+
     public boolean checkIfAppHasAccess(String serviceAccessUrl, OAuthUser oAuthUser) {
-        return oAuthUser.getGrantedScopes().contains(serviceAccessUrl);
+        return oAuthUser != null
+                && serviceAccessUrl != null
+                && oAuthUser.getGrantedScopes() != null
+                && oAuthUser.getGrantedScopes().contains(serviceAccessUrl);
     }
 
-    public UserDetailsService getAuthenticatedUserDetailsService(Authentication authentication) {
-        UserDetailsService authenticatedUserDetailsService = null;
+    public UserDetailsService getAuthenticatedUserDetailsService(
+            Authentication authentication) {
 
-        if (authentication != null && authentication.getPrincipal() instanceof org.springframework.security.core.userdetails.User authenticatedUser) {
-            String authenticatedUsername = authenticatedUser.getUsername();
-
-            if (authenticatedUsername != null) {
-                try {
-                    if (crmUserDetails != null && authenticatedUsername.equals(crmUserDetails.loadUserByUsername(authenticatedUsername).getUsername())) {
-                        authenticatedUserDetailsService = crmUserDetails;
-                    }
-                } catch (UsernameNotFoundException e) {
-                    // Swallow the exception and continue to the next condition
-                }
-
-                if (authenticatedUserDetailsService == null && customerUserDetails != null) {
-                    try {
-                        if (authenticatedUsername.equals(customerUserDetails.loadUserByUsername(authenticatedUsername).getUsername())) {
-                            authenticatedUserDetailsService = customerUserDetails;
-                        }
-                    } catch (UsernameNotFoundException e) {
-                        // Swallow the exception and continue to the next steps
-                    }
-                }
-            }
+        if (authentication == null
+                || !(authentication.getPrincipal() instanceof
+                org.springframework.security.core.userdetails.User authenticatedUser)) {
+            return null;
         }
 
-        return authenticatedUserDetailsService;
+        String username = authenticatedUser.getUsername();
+
+        if (username == null || username.isBlank()) {
+            return null;
+        }
+
+        try {
+            if (crmUserDetails != null
+                    && username.equals(
+                    crmUserDetails.loadUserByUsername(username).getUsername())) {
+                return crmUserDetails;
+            }
+        } catch (UsernameNotFoundException ignored) {
+            // Try customer authentication.
+        }
+
+        try {
+            if (customerUserDetails != null
+                    && username.equals(
+                    customerUserDetails.loadUserByUsername(username).getUsername())) {
+                return customerUserDetails;
+            }
+        } catch (UsernameNotFoundException ignored) {
+            // No matching customer account.
+        }
+
+        return null;
+    }
+
+    private boolean hasRole(Authentication authentication, String role) {
+        return authentication.getAuthorities().stream()
+                .map(GrantedAuthority::getAuthority)
+                .anyMatch(role::equals);
     }
 }

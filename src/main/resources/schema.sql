@@ -5,7 +5,7 @@ USE `crm`;
 --
 -- Host: localhost    Database: crm
 -- ------------------------------------------------------
--- Server version	8.0.33
+-- Server version 8.0.33
 
 /*!40101 SET @OLD_CHARACTER_SET_CLIENT=@@CHARACTER_SET_CLIENT */;
 /*!40101 SET @OLD_CHARACTER_SET_RESULTS=@@CHARACTER_SET_RESULTS */;
@@ -18,11 +18,11 @@ USE `crm`;
 /*!40101 SET @OLD_SQL_MODE=@@SQL_MODE, SQL_MODE='NO_AUTO_VALUE_ON_ZERO' */;
 /*!40111 SET @OLD_SQL_NOTES=@@SQL_NOTES, SQL_NOTES=0 */;
 
-
 --
 -- Table structure for table `users`
+--
 
-/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET @saved_cs_client = @@character_set_client */;
 /*!50503 SET character_set_client = utf8mb4 */;
 CREATE TABLE IF NOT EXISTS `users` (
   `id` int NOT NULL AUTO_INCREMENT,
@@ -45,17 +45,16 @@ CREATE TABLE IF NOT EXISTS `users` (
 -- Table structure for table `oauth_users`
 --
 
-
-/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET @saved_cs_client = @@character_set_client */;
 /*!50503 SET character_set_client = utf8mb4 */;
 CREATE TABLE IF NOT EXISTS `oauth_users` (
   `id` int NOT NULL AUTO_INCREMENT,
   `user_id` int DEFAULT NULL,
-  `access_token` varchar(255) NOT NULL,
+  `access_token` TEXT NOT NULL,
   `access_token_issued_at` datetime NOT NULL,
   `access_token_expiration` datetime NOT NULL,
-  `refresh_token` varchar(255) NOT NULL,
-  `refresh_token_issued_at` datetime NOT NULL,
+  `refresh_token` TEXT DEFAULT NULL,
+  `refresh_token_issued_at` datetime DEFAULT NULL,
   `refresh_token_expiration` datetime DEFAULT NULL,
   `granted_scopes` varchar(255) DEFAULT NULL,
   `email` varchar(255) DEFAULT NULL,
@@ -70,8 +69,7 @@ CREATE TABLE IF NOT EXISTS `oauth_users` (
 -- Table structure for table `user_profile`
 --
 
-
-/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET @saved_cs_client = @@character_set_client */;
 /*!50503 SET character_set_client = utf8mb4 */;
 CREATE TABLE IF NOT EXISTS `user_profile` (
   `id` int unsigned NOT NULL AUTO_INCREMENT,
@@ -101,8 +99,7 @@ CREATE TABLE IF NOT EXISTS `user_profile` (
 -- Table structure for table `roles`
 --
 
-
-/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET @saved_cs_client = @@character_set_client */;
 /*!50503 SET character_set_client = utf8mb4 */;
 CREATE TABLE IF NOT EXISTS `roles` (
   `id` int NOT NULL AUTO_INCREMENT,
@@ -116,7 +113,6 @@ CREATE TABLE IF NOT EXISTS `roles` (
 --
 
 LOCK TABLES `roles` WRITE;
-
 /*!40000 ALTER TABLE `roles` DISABLE KEYS */;
 
 INSERT IGNORE INTO `roles` (id, name)
@@ -124,15 +120,13 @@ VALUES (1, 'ROLE_MANAGER'), (2, 'ROLE_EMPLOYEE'), (3, 'ROLE_CUSTOMER')
 ON DUPLICATE KEY UPDATE id = id;
 
 /*!40000 ALTER TABLE `roles` ENABLE KEYS */;
-
 UNLOCK TABLES;
 
 --
 -- Table structure for table `user_roles`
 --
 
-
-/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET @saved_cs_client = @@character_set_client */;
 /*!50503 SET character_set_client = utf8mb4 */;
 CREATE TABLE IF NOT EXISTS `user_roles` (
   `user_id` int NOT NULL,
@@ -148,11 +142,10 @@ CREATE TABLE IF NOT EXISTS `user_roles` (
 -- Table structure for table `employee`
 --
 
-
-/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET @saved_cs_client = @@character_set_client */;
 /*!50503 SET character_set_client = utf8mb4 */;
 CREATE TABLE IF NOT EXISTS `employee` (
- `id` int NOT NULL AUTO_INCREMENT,
+  `id` int NOT NULL AUTO_INCREMENT,
   `username` varchar(45) NOT NULL,
   `first_name` varchar(45) NOT NULL,
   `last_name` varchar(45) NOT NULL,
@@ -167,8 +160,7 @@ CREATE TABLE IF NOT EXISTS `employee` (
 -- Table structure for table `email_template`
 --
 
-
-/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET @saved_cs_client = @@character_set_client */;
 /*!50503 SET character_set_client = utf8mb4 */;
 CREATE TABLE IF NOT EXISTS `email_template` (
   `template_id` int unsigned NOT NULL AUTO_INCREMENT,
@@ -188,52 +180,55 @@ CREATE TABLE IF NOT EXISTS `email_template` (
 -- Table structure for table `customer_login_info`
 --
 
-/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET @saved_cs_client = @@character_set_client */;
 /*!50503 SET character_set_client = utf8mb4 */;
 CREATE TABLE IF NOT EXISTS `customer_login_info` (
-    `id` int NOT NULL AUTO_INCREMENT,
-    `password` varchar(255) DEFAULT NULL,
-    `username` varchar(255) DEFAULT NULL,
-    `token` varchar(500) DEFAULT NULL,
-    `password_set` tinyint(1) DEFAULT '0',
-    PRIMARY KEY (`id`),
-    UNIQUE KEY `token` (`token`)
-  ) ENGINE=InnoDB AUTO_INCREMENT=19 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
-  /*!40101 SET character_set_client = @saved_cs_client */;
+  `id` int NOT NULL AUTO_INCREMENT,
+  `password` varchar(255) DEFAULT NULL,
+  `username` varchar(255) DEFAULT NULL,
+  `token` varchar(500) DEFAULT NULL,
+  `password_set` tinyint(1) DEFAULT '0',
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `token` (`token`)
+) ENGINE=InnoDB AUTO_INCREMENT=19 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
 
-/*!40101 SET @saved_cs_client     = @@character_set_client */;
+--
+-- Table structure for table `customer`
+--
+
+/*!40101 SET @saved_cs_client = @@character_set_client */;
 /*!50503 SET character_set_client = utf8mb4 */;
 CREATE TABLE IF NOT EXISTS `customer` (
-   `customer_id` int unsigned NOT NULL AUTO_INCREMENT,
-    `name` varchar(255) DEFAULT NULL,
-    `phone` varchar(20) DEFAULT NULL,
-    `address` varchar(255) DEFAULT NULL,
-    `city` varchar(255) DEFAULT NULL,
-    `state` varchar(255) DEFAULT NULL,
-    `country` varchar(255) DEFAULT NULL,
-    `user_id` int DEFAULT NULL,
-    `description` text,
-    `position` varchar(255) DEFAULT NULL,
-    `twitter` varchar(255) DEFAULT NULL,
-    `facebook` varchar(255) DEFAULT NULL,
-    `youtube` varchar(255) DEFAULT NULL,
-    `created_at` datetime DEFAULT NULL,
-    `email` varchar(255) DEFAULT NULL,
-    `profile_id` int DEFAULT NULL,
-    PRIMARY KEY (`customer_id`),
-    KEY `user_id` (`user_id`),
-    KEY `profile_id` (`profile_id`),
-    CONSTRAINT `customer_ibfk_1` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`),
-    CONSTRAINT `customer_ibfk_2` FOREIGN KEY (`profile_id`) REFERENCES `customer_login_info` (`id`)
-  ) ENGINE=InnoDB AUTO_INCREMENT=43 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
-  /*!40101 SET character_set_client = @saved_cs_client */;
+  `customer_id` int unsigned NOT NULL AUTO_INCREMENT,
+  `name` varchar(255) DEFAULT NULL,
+  `phone` varchar(20) DEFAULT NULL,
+  `address` varchar(255) DEFAULT NULL,
+  `city` varchar(255) DEFAULT NULL,
+  `state` varchar(255) DEFAULT NULL,
+  `country` varchar(255) DEFAULT NULL,
+  `user_id` int DEFAULT NULL,
+  `description` text,
+  `position` varchar(255) DEFAULT NULL,
+  `twitter` varchar(255) DEFAULT NULL,
+  `facebook` varchar(255) DEFAULT NULL,
+  `youtube` varchar(255) DEFAULT NULL,
+  `created_at` datetime DEFAULT NULL,
+  `email` varchar(255) DEFAULT NULL,
+  `profile_id` int DEFAULT NULL,
+  PRIMARY KEY (`customer_id`),
+  KEY `user_id` (`user_id`),
+  KEY `profile_id` (`profile_id`),
+  CONSTRAINT `customer_ibfk_1` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`),
+  CONSTRAINT `customer_ibfk_2` FOREIGN KEY (`profile_id`) REFERENCES `customer_login_info` (`id`)
+) ENGINE=InnoDB AUTO_INCREMENT=43 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
 
 --
 -- Table structure for table `trigger_lead`
 --
 
-
-/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET @saved_cs_client = @@character_set_client */;
 /*!50503 SET character_set_client = utf8mb4 */;
 CREATE TABLE IF NOT EXISTS `trigger_lead` (
   `lead_id` int unsigned NOT NULL AUTO_INCREMENT,
@@ -262,8 +257,7 @@ CREATE TABLE IF NOT EXISTS `trigger_lead` (
 -- Table structure for table `trigger_ticket`
 --
 
-
-/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET @saved_cs_client = @@character_set_client */;
 /*!50503 SET character_set_client = utf8mb4 */;
 CREATE TABLE IF NOT EXISTS `trigger_ticket` (
   `ticket_id` int unsigned NOT NULL AUTO_INCREMENT,
@@ -289,8 +283,7 @@ CREATE TABLE IF NOT EXISTS `trigger_ticket` (
 -- Table structure for table `trigger_contract`
 --
 
-
-/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET @saved_cs_client = @@character_set_client */;
 /*!50503 SET character_set_client = utf8mb4 */;
 CREATE TABLE IF NOT EXISTS `trigger_contract` (
   `contract_id` int unsigned NOT NULL AUTO_INCREMENT,
@@ -320,8 +313,7 @@ CREATE TABLE IF NOT EXISTS `trigger_contract` (
 -- Table structure for table `contract_settings`
 --
 
-
-/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET @saved_cs_client = @@character_set_client */;
 /*!50503 SET character_set_client = utf8mb4 */;
 CREATE TABLE IF NOT EXISTS `contract_settings` (
   `id` int unsigned NOT NULL AUTO_INCREMENT,
@@ -363,8 +355,7 @@ CREATE TABLE IF NOT EXISTS `contract_settings` (
 -- Table structure for table `lead_action`
 --
 
-
-/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET @saved_cs_client = @@character_set_client */;
 /*!50503 SET character_set_client = utf8mb4 */;
 CREATE TABLE IF NOT EXISTS `lead_action` (
   `id` int unsigned NOT NULL AUTO_INCREMENT,
@@ -374,16 +365,14 @@ CREATE TABLE IF NOT EXISTS `lead_action` (
   PRIMARY KEY (`id`),
   KEY `lead_id` (`lead_id`),
   CONSTRAINT `lead_action_ibfk_1` FOREIGN KEY (`lead_id`) REFERENCES `trigger_lead` (`lead_id`)
-) ENGINE=InnoDB AUTO_INCREMENT=13 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
-
 
 --
 -- Table structure for table `lead_settings`
 --
 
-
-/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET @saved_cs_client = @@character_set_client */;
 /*!50503 SET character_set_client = utf8mb4 */;
 CREATE TABLE IF NOT EXISTS `lead_settings` (
   `id` int unsigned NOT NULL AUTO_INCREMENT,
@@ -410,19 +399,14 @@ CREATE TABLE IF NOT EXISTS `lead_settings` (
   CONSTRAINT `lead_settings_ibfk_4` FOREIGN KEY (`meeting_email_template`) REFERENCES `email_template` (`template_id`),
   CONSTRAINT `lead_settings_ibfk_5` FOREIGN KEY (`name_email_template`) REFERENCES `email_template` (`template_id`),
   CONSTRAINT `lead_settings_ibfk_6` FOREIGN KEY (`customer_id`) REFERENCES `customer_login_info` (`id`)
-) ENGINE=InnoDB AUTO_INCREMENT=3 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
-
-
-
-
 
 --
 -- Table structure for table `ticket_settings`
 --
 
-
-/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET @saved_cs_client = @@character_set_client */;
 /*!50503 SET character_set_client = utf8mb4 */;
 CREATE TABLE IF NOT EXISTS `ticket_settings` (
   `id` int unsigned NOT NULL AUTO_INCREMENT,
@@ -456,9 +440,8 @@ CREATE TABLE IF NOT EXISTS `ticket_settings` (
 -- Table structure for table `file`
 --
 
-
-/*!40101 SET @saved_cs_client     = @@character_set_client */;
-/*!50503 SET character_set_client = utf8mb4 */;
+/*!40101 SET @saved_cs_client = @@character_set_client */;
+/*!50503 SET NAMES utf8mb4 */;
 CREATE TABLE IF NOT EXISTS `file` (
   `file_id` int NOT NULL AUTO_INCREMENT,
   `file_name` varchar(100) DEFAULT NULL,
@@ -478,9 +461,8 @@ CREATE TABLE IF NOT EXISTS `file` (
 -- Table structure for table `google_drive_file`
 --
 
-
-/*!40101 SET @saved_cs_client     = @@character_set_client */;
-/*!50503 SET character_set_client = utf8mb4 */;
+/*!40101 SET @saved_cs_client = @@character_set_client */;
+/*!50503 SET NAMES utf8mb4 */;
 CREATE TABLE IF NOT EXISTS `google_drive_file` (
   `id` int unsigned NOT NULL AUTO_INCREMENT,
   `drive_file_id` varchar(255) DEFAULT NULL,
@@ -496,7 +478,6 @@ CREATE TABLE IF NOT EXISTS `google_drive_file` (
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 /*!40103 SET TIME_ZONE=@OLD_TIME_ZONE */;
-
 /*!40101 SET SQL_MODE=@OLD_SQL_MODE */;
 /*!40014 SET FOREIGN_KEY_CHECKS=@OLD_FOREIGN_KEY_CHECKS */;
 /*!40014 SET UNIQUE_CHECKS=@OLD_UNIQUE_CHECKS */;

@@ -53,7 +53,8 @@ jobs:
       REDIS_PORT: 6379
       # Throwaway signing key for CI only (Base64 of 48 random-looking ASCII bytes).
       JWT_SECRET: Y2ktb25seS1qd3Qtc2lnbmluZy1rZXktbm90LWZvci1wcm9kdWN0aW9uLXVzZQ==
-
+      GOOGLE_CLIENT_ID: ci-test-client-id
+      GOOGLE_CLIENT_SECRET: ci-test-client-secret
     steps:
       - uses: actions/checkout@v4
 

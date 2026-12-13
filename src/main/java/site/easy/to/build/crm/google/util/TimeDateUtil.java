@@ -1,3 +1,4 @@
+
 package site.easy.to.build.crm.google.util;
 
 import java.time.*;
@@ -22,7 +23,6 @@ public class TimeDateUtil {
                     ZoneOffset zoneOffset = zonedDateTime.getOffset();
                     String offset = DateTimeFormatter.ofPattern("XXX").format(zoneOffset);
 
-                    // Format the label as desired, e.g., "GMT+03:00 (Country Name)"
                     String label = zoneId.getId() + " (GMT" + offset + ")";
 
                     timeZoneLabels.add(new TimeZoneLabel(label, offset));
@@ -33,6 +33,7 @@ public class TimeDateUtil {
 
     public static Map<String, String> extractDateTime(String dateTime) {
         Map<String, String> dateTimeParts = new HashMap<>();
+
         DateTimeFormatter formatter = DateTimeFormatter.ISO_OFFSET_DATE_TIME;
         ZonedDateTime zonedDateTime = ZonedDateTime.parse(dateTime, formatter);
 
@@ -40,7 +41,9 @@ public class TimeDateUtil {
 
         String date = localDateTime.toLocalDate().toString();
         String time = localDateTime.toLocalTime().toString();
-        String timeZone = zonedDateTime.getZone().toString();
+
+        // Return an ISO-8601 offset (e.g. Z or +05:30), not a zone name.
+        String timeZone = zonedDateTime.getOffset().getId();
 
         dateTimeParts.put("date", date);
         dateTimeParts.put("time", time);
